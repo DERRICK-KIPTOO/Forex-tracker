@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Forex Tracker</title>
+<style>
+body{font-family:Arial;margin:0;padding:0;background:#0f172a;color:white}
+header{background:#1e293b;padding:15px;text-align:center;font-size:1.5em;font-weight:bold}
+.container{display:grid;grid-template-columns:1fr;gap:20px;padding:15px}
+.card{background:#1e293b;padding:20px;border-radius:12px}
+input,textarea,select,button{padding:8px;margin:5px 0;border-radius:6px;border:none;width:100%}
+textarea{min-height:60px}
+button{background:#38bdf8;color:black;font-weight:bold;cursor:pointer}
+.table{width:100%;border-collapse:collapse;margin-top:20px;overflow-x:auto;display:block}
+.table th,.table td{border:1px solid #334155;padding:8px;text-align:left}
+.table th{background:#020617}
+.progress-bar{background:#334155;border-radius:10px;overflow:hidden;height:18px;margin-top:5px}
+.progress{height:100%;background:#22c55e}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+.day{padding:10px;border-radius:6px;text-align:center;background:#334155;font-size:12px}
+.win{background:#16a34a}
+.loss{background:#dc2626}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:15px}
+.summary-box{background:#020617;padding:15px;border-radius:10px;text-align:center}
+@media(max-width:600px){.table{font-size:12px}}
+</style>
+</head>
+<body>
+<header>Mini Forex Tracker</header>
+<div class="container">
+
+<div class="summary-grid card">
+<div class="summary-box">Net Profit: <span id="netProfit">0</span></div>
+<div class="summary-box">Total Profit: <span id="totalProfit">0</span></div>
+<div class="summary-box">Total Loss: <span id="totalLoss">0</span></div>
+<div class="summary-box">Win Rate: <span id="winRate">0%</span></div>
+</div>
+
+<div class="card">
+<h2>Add Trading Account</h2>
+<input id="accountName" placeholder="Account name (FTMO / Pepperstone)">
+<input id="accountBalance" type="number" placeholder="Initial Balance $">
+<input id="accountTarget" type="number" placeholder="Monthly Target $">
+<button onclick="addAccount()">Add Account</button>
+<h3>Accounts</h3>
+<table class="table">
+<thead><tr><th>Account</th><th>Initial Balance</th><th>Target</th><th>Current Profit</th><th>Total Equity</th><th>Progress</th><th>Actions</th></tr></thead>
+<tbody id="accountTable"></tbody>
+</table>
+</div>
+
+<div class="card">
+<h2>Add Trade</h2>
+<label>Account</label>
+<select id="tradeAccount"></select>
+<label>Date</label>
+<input type="date" id="date">
+<label>Pair</label>
+<input id="pair" placeholder="EURUSD / BTCUSD">
+<label>Setup</label>
+<input id="setup" placeholder="Breakout / Pullback">
+<label>Profit</label>
+<input type="number" id="profit" value="0">
+<label>Loss</label>
+<input type="number" id="loss" value="0">
+<label>R:R</label>
+<input type="number" id="rr" placeholder="Risk:Reward">
+<label>Session</label>
+<select id="session"><option>London</option><option>NY</option><option>Asia</option></select>
+<label>Emotion</label>
+<input id="emotion" placeholder="Calm / FOMO / Stress">
+<label>Mistake</label>
+<input id="mistake" placeholder="Optional">
+<label>Screenshot URL</label>
+<input id="screenshot" placeholder="Optional image URL">
+<label>Notes</label>
+<textarea id="notes"></textarea>
+<button onclick="addTrade()">Save Trade</button>
+</div>
+
+<div class="card">
+<h2>Account Progress</h2>
+<div id="accountProgress"></div>
+<h3>Overall Progress</h3>
+<div id="overallText"></div>
+<div class="progress-bar"><div id="overallBar" class="progress"></div></div>
+</div>
+
+<div class="card">
+<h2>Trading Calendar</h2>
+<div class="calendar" id="calendar"></div>
+</div>
+
+<div class="card">
+<h2>Trade History</h2>
+<table class="table">
+<thead>
+<tr><th>Date</th><th>Account</th><th>Pair</th><th>Setup</th><th>Profit</th><th>Loss</th><th>Net P/L</th><th>R:R</th><th>Session</th><th>Emotion</th><th>Mistake</th><th>Screenshot</th><th>Notes</th><th>Actions</th></tr>
+</thead>
+<tbody id="history"></tbody>
+</table>
+</div>
+
+</div>
+
+<script>
+let accounts = JSON.parse(localStorage.getItem('accounts') || '[]');
+let trades = JSON.parse(localStorage.getItem('trades') || '[]');
+
+function addAccount(){
+const name = document.getElementById('accountName').value;
+const balance = parseFloat(document.getElementById('accountBalance').value) || 0;
+const target = parseFloat(document.getElementById('accountTarget').value) || 0;
+if(!name){alert('Enter account name'); return;}
+accounts.push({name,balance,target});
+localStorage.setItem('accounts',JSON.stringify(accounts));
+render();
+}
+
+function editAccount(index){
+const a = accounts[index];
+const newName = prompt('Edit account name', a.name);
+const newBalance = parseFloat(prompt('Edit initial balance', a.balance)) || 0;
+const newTarget = parseFloat(prompt('Edit monthly target', a.target)) || 0;
+if(newName){
+  accounts[index] = {name:newName,balance:newBalance,target:newTarget};
+  localStorage.setItem('accounts', JSON.stringify(accounts));
+  render();
+}
+}
+
+function deleteAccount(index){
+if(confirm('Delete this account? All trades for this account will remain.')){
+  accounts.splice(index,1);
+  localStorage.setItem('accounts', JSON.stringify(accounts));
+  render();
+}
+}
+
+function addTrade(){
+const trade={
+account:document.getElementById('tradeAccount').value,
+date:document.getElementById('date').value,
+pair:document.getElementById('pair').value,
+setup:document.getElementById('setup').value,
+profit:parseFloat(document.getElementById('profit').value)||0,
+loss:parseFloat(document.getElementById('loss').value)||0,
+rr:parseFloat(document.getElementById('rr').value)||0,
+session:document.getElementById('session').value,
+emotion:document.getElementById('emotion').value,
+mistake:document.getElementById('mistake').value,
+screenshot:document.getElementById('screenshot').value,
+notes:document.getElementById('notes').value
+};
+trade.netPL = trade.profit + trade.loss;
+if(!trade.account || !trade.date){alert('Fill required fields');return;}
+trades.push(trade);
+localStorage.setItem('trades',JSON.stringify(trades));
+render();
+}
+
+function editTrade(index){
+const t = trades[index];
+t.account = prompt('Edit account', t.account) || t.account;
+t.date = prompt('Edit date', t.date) || t.date;
+t.pair = prompt('Edit pair', t.pair) || t.pair;
+t.setup = prompt('Edit setup', t.setup) || t.setup;
+t.profit = parseFloat(prompt('Edit profit', t.profit)) || 0;
+t.loss = parseFloat(prompt('Edit loss', t.loss)) || 0;
+t.netPL = t.profit + t.loss;
+t.rr = parseFloat(prompt('Edit R:R', t.rr)) || 0;
+t.session = prompt('Edit session', t.session) || t.session;
+t.emotion = prompt('Edit emotion', t.emotion) || t.emotion;
+t.mistake = prompt('Edit mistake', t.mistake) || t.mistake;
+t.screenshot = prompt('Edit screenshot URL', t.screenshot) || t.screenshot;
+t.notes = prompt('Edit notes', t.notes) || t.notes;
+localStorage.setItem('trades', JSON.stringify(trades));
+render();
+}
+
+function deleteTrade(index){
+if(confirm('Delete this trade?')){
+  trades.splice(index,1);
+  localStorage.setItem('trades', JSON.stringify(trades));
+  render();
+}
+}
+
+function render(){
+const accountTable=document.getElementById('accountTable');
+const accountSelect=document.getElementById('tradeAccount');
+const history=document.getElementById('history');
+const calendar=document.getElementById('calendar');
+const accountProgress=document.getElementById('accountProgress');
+accountTable.innerHTML='';
+accountSelect.innerHTML='';
+history.innerHTML='';
+calendar.innerHTML='';
+accountProgress.innerHTML='';
+
+let totalProfit=0,totalLoss=0,wins=0,grossProfit=0,grossTarget=0;
+
+accounts.forEach((a,index)=>{
+let accountProfit=0;
+trades.filter(t=>t.account===a.name).forEach(t=>{
+    accountProfit += t.netPL || 0;
+    if ((t.profit || 0) > 0) wins++;
+    totalProfit += t.profit || 0;
+    totalLoss += t.loss || 0;
+});
+let initialBalance = a.balance || 0;
+let percent = a.target>0 ? ((accountProfit / a.target)*100) : 0;
+percent = isNaN(percent) ? 0 : percent;
+accountProfit = isNaN(accountProfit) ? 0 : accountProfit;
+let totalEquity = initialBalance + accountProfit;
+totalEquity = isNaN(totalEquity) ? 0 : totalEquity;
+
+const tr=document.createElement('tr');
+tr.innerHTML=`<td>${a.name}</td><td>${initialBalance.toFixed(2)}</td><td>${a.target.toFixed(2)}</td><td>${accountProfit.toFixed(2)}</td><td>${totalEquity.toFixed(2)}</td><td>${percent.toFixed(1)}%</td>
+<td><button onclick='editAccount(${index})'>Edit</button> <button onclick='deleteAccount(${index})'>Delete</button></td>`;
+accountTable.appendChild(tr);
+const opt=document.createElement('option'); opt.value=a.name; opt.textContent=a.name; accountSelect.appendChild(opt);
+const block=document.createElement('div');
+block.innerHTML=`<b>${a.name}</b><br>${totalEquity.toFixed(2)} / ${a.target.toFixed(2)} (${percent.toFixed(1)}%)<div class="progress-bar"><div class="progress" style="width:${percent}%"></div></div><br>`;
+accountProgress.appendChild(block);
+grossProfit+=accountProfit;
+grossTarget+=a.target;
+});
+
+let overallPercent=grossTarget>0 ? (grossProfit/grossTarget*100).toFixed(1) : 0;
+overallPercent = isNaN(overallPercent) ? 0 : overallPercent;
+document.getElementById('overallText').innerText=`${grossProfit.toFixed(2)} / ${grossTarget.toFixed(2)} (${overallPercent}%)`;
+document.getElementById('overallBar').style.width=overallPercent+'%';
+
+let byDate={};
+trades.forEach(t=>{byDate[t.date]=(byDate[t.date]||0)+t.netPL;});
+Object.keys(byDate).sort().forEach(d=>{
+    const val=byDate[d];
+    const div=document.createElement('div');
+    if(val>0) div.className='day win';
+    else if(val<0) div.className='day loss';
+    else div.className='day';
+    const day=d.split('-')[2];
+    div.innerHTML=day+'<br>'+(isNaN(val) ? 0 : val);
+    calendar.appendChild(div);
+});
+
+trades.forEach((t,index)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${t.date}</td><td>${t.account}</td><td>${t.pair}</td><td>${t.setup}</td><td>${isNaN(t.profit)?0:t.profit}</td><td>${isNaN(t.loss)?0:t.loss}</td><td>${isNaN(t.netPL)?0:t.netPL}</td><td>${isNaN(t.rr)?0:t.rr}</td><td>${t.session}</td><td>${t.emotion}</td><td>${t.mistake}</td><td>${t.screenshot ? '<a href="'+t.screenshot+'" target="_blank">View</a>':''}</td><td>${t.notes}</td><td><button onclick='editTrade(${index})'>Edit</button> <button onclick='deleteTrade(${index})'>Delete</button></td>`;
+    history.appendChild(tr);
+});
+
+document.getElementById('netProfit').innerText=((totalProfit+totalLoss)||0).toFixed(2);
+document.getElementById('totalProfit').innerText=(totalProfit||0).toFixed(2);
+document.getElementById('totalLoss').innerText=(totalLoss||0).toFixed(2);
+document.getElementById('winRate').innerText=trades.length ? ((wins/trades.length*100).toFixed(1)+'%') : '0%';
+}
+
+render();
+</script>
+</body>
+</html>
